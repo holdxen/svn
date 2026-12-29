@@ -356,8 +356,6 @@ class Sqlite3(Project):
             raise FileNotFoundError(f"sqlite3.h not found in {self.source}")
 
     def compile(self, target: str):
-        self._generate_cmakelists()
-
         build_dir = Path(self.source).joinpath("cmake-build").absolute()
         Platform.delete_path(build_dir)
         build_dir.mkdir(parents=True)
@@ -369,70 +367,6 @@ class Sqlite3(Project):
         Platform.run(["cmake", ".."] + Platform.cmake_generator_args() + args, cwd=build_dir)
         Platform.run(["cmake", "--build", "."] + Platform.cmake_build_config_args() + [f"-j{Platform.cpu_count()}"], cwd=build_dir)
         Platform.run(["cmake", "--install", "."] + Platform.cmake_build_config_args(), cwd=build_dir)
-
-    def _generate_cmakelists(self):
-        """生成 CMakeLists.txt"""
-        content = """cmake_minimum_required(VERSION 3.15)
-project(sqlite3 C)
-
-add_library(sqlite3 SHARED sqlite3.c)
-
-target_include_directories(sqlite3 PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-    $<INSTALL_INTERFACE:include>
-)
-
-if(WIN32)
-    target_compile_definitions(sqlite3 PRIVATE "SQLITE_API=__declspec(dllexport)")
-    target_compile_options(sqlite3 PRIVATE /MD)
-    target_link_libraries(sqlite3 PRIVATE ws2_32)
-else()
-    set_target_properties(sqlite3 PROPERTIES
-        POSITION_INDEPENDENT_CODE ON
-    )
-    if(APPLE)
-        set_target_properties(sqlite3 PROPERTIES
-            INSTALL_NAME_DIR "@rpath"
-        )
-    endif()
-endif()
-
-if(UNIX AND NOT APPLE)
-    target_link_libraries(sqlite3 PRIVATE pthread dl m)
-elseif(APPLE)
-    target_link_libraries(sqlite3 PRIVATE pthread dl m)
-endif()
-
-# Install library
-install(TARGETS sqlite3
-    LIBRARY DESTINATION lib
-    ARCHIVE DESTINATION lib
-    RUNTIME DESTINATION bin
-)
-
-# Install headers
-install(FILES sqlite3.h sqlite3ext.h DESTINATION include)
-
-# Generate and install pkg-config file
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sqlite3.pc"
-"prefix=${CMAKE_INSTALL_PREFIX}
-exec_prefix=\\${prefix}
-libdir=\\${exec_prefix}/lib
-includedir=\\${prefix}/include
-
-Name: sqlite3
-Description: SQLite database engine
-Version: 3.53.2
-Libs: -L\\${libdir} -lsqlite3
-Libs.private: -lpthread -ldl -lm
-Cflags: -I\\${includedir}
-")
-
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/sqlite3.pc"
-    DESTINATION lib/pkgconfig
-)
-"""
-        Path(self.source).joinpath("CMakeLists.txt").write_text(content)
 
 
 # ============================================================
