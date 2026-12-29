@@ -14,19 +14,72 @@ import tarfile
 # ============================================================
 
 class Platform:
-    _vs_version = "2017"
+    # None 表示自动检测已安装的 Visual Studio 版本
+    _vs_version = None
+
+    _VS_GENERATORS = {
+        "2017": "Visual Studio 15 2017",
+        "2019": "Visual Studio 16 2019",
+        "2022": "Visual Studio 17 2022",
+        "2026": "Visual Studio 18 2026",
+    }
+    # VS 版本号 -> 版本年份
+    _VS_YEAR_BY_MAJOR = {"15": "2017", "16": "2019", "17": "2022", "18": "2026"}
 
     @staticmethod
     def set_vs_version(version: str):
-        valid = {"2017": "15", "2019": "16", "2022": "17"}
-        if version not in valid:
-            raise ValueError(f"Unsupported VS version: {version}. Supported: {list(valid.keys())}")
+        if version not in Platform._VS_GENERATORS:
+            raise ValueError(
+                f"Unsupported VS version: {version}. "
+                f"Supported: {list(Platform._VS_GENERATORS.keys())}"
+            )
         Platform._vs_version = version
 
     @staticmethod
+    def _detect_vs_version():
+        """通过 vswhere 检测已安装的 Visual Studio 主版本号，返回年份字符串。
+
+        找不到时返回 None。仅 Windows 有效。
+        """
+        if not Platform.is_windows():
+            return None
+        vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) \
+            .joinpath("Microsoft Visual Studio", "Installer", "vswhere.exe")
+        candidates = []
+        if vswhere.exists():
+            # 不限定具体组件，避免 ARM64 runner 上 x86.x64 组件不匹配的问题
+            try:
+                result = subprocess.run(
+                    [str(vswhere), "-latest", "-products", "*",
+                     "-property", "installationVersion"],
+                    capture_output=True, text=True, check=False,
+                )
+                if result.returncode == 0 and result.stdout.strip():
+                    candidates.append(result.stdout.strip())
+            except Exception:
+                pass
+        # 回退：根据常见安装目录推断（优先高版本）
+        if not candidates:
+            base = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+            for major in sorted(Platform._VS_YEAR_BY_MAJOR, reverse=True):
+                if base.joinpath("Microsoft Visual Studio", major).exists():
+                    candidates.append(f"{major}.0")
+        for ver in candidates:
+            major = ver.split(".")[0]
+            if major in Platform._VS_YEAR_BY_MAJOR:
+                return Platform._VS_YEAR_BY_MAJOR[major]
+        return None
+
+    @staticmethod
     def _vs_generator_name():
-        mapping = {"2017": "Visual Studio 15 2017", "2019": "Visual Studio 16 2019", "2022": "Visual Studio 17 2022"}
-        return mapping[Platform._vs_version]
+        version = Platform._vs_version
+        if version is None:
+            version = Platform._detect_vs_version()
+            if version is None:
+                # 检测失败时回退到最新已知版本
+                version = "2026"
+            Platform._vs_version = version
+        return Platform._VS_GENERATORS[version]
 
     @staticmethod
     def os():

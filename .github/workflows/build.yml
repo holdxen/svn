@@ -88,7 +88,7 @@ jobs:
 
       - name: Build SVN (Windows)
         if: runner.os == 'Windows'
-        run: python main.py --vs 2022
+        run: python main.py
 
       # ---- 验证构建产物 ----
 
