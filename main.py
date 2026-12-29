@@ -607,7 +607,7 @@ class AprUtil(Project):
 
 
 # ============================================================
-# 7. serf (CMake, 生成 CMakeLists.txt)
+# 7. serf (CMake, 使用仓库自带的 CMakeLists.txt)
 # ============================================================
 
 class Serf(Project):
@@ -619,129 +619,32 @@ class Serf(Project):
         return "serf"
 
     def compile(self, target: str):
-        self._generate_cmakelists(target)
-
         build_dir = Path(self.source).joinpath("cmake-build").absolute()
         Platform.delete_path(build_dir)
         build_dir.mkdir(parents=True)
 
+        installdir = str(Path(target).absolute())
+
         args = [
             f"-DCMAKE_INSTALL_PREFIX={target}",
             "-DCMAKE_BUILD_TYPE=Release",
+            f"-DAPR_ROOT={installdir}",
+            f"-DAPRUtil_ROOT={installdir}",
+            f"-DOPENSSL_ROOT_DIR={installdir}",
+            f"-DZLIB_ROOT={installdir}",
+            "-DSKIP_STATIC=ON",
+            "-DSKIP_TESTS=ON",
+            "-DUSE_BROTLI=OFF",
+            "-DUSE_GSSAPI=OFF",
+            "-DUSE_UNBOUND=OFF",
         ]
+        if Platform.is_darwin():
+            args.append("-DRELATIVE_RPATH=ON")
+
         Platform.run(["cmake", ".."] + Platform.cmake_generator_args() + args, cwd=build_dir)
         Platform.run(["cmake", "--build", "."] + Platform.cmake_build_config_args() + [f"-j{Platform.cpu_count()}"], cwd=build_dir)
         Platform.run(["cmake", "--install", "."] + Platform.cmake_build_config_args(), cwd=build_dir)
 
-    def _generate_cmakelists(self, target: str):
-        """生成 CMakeLists.txt"""
-        install_dir = str(Path(target).absolute()).replace("\\", "/")
-
-        content = f"""cmake_minimum_required(VERSION 3.15)
-project(serf C)
-
-# Collect source files
-file(GLOB SERF_ROOT_SRCS "${{CMAKE_CURRENT_SOURCE_DIR}}/*.c")
-file(GLOB SERF_BUCKET_SRCS "${{CMAKE_CURRENT_SOURCE_DIR}}/buckets/*.c")
-file(GLOB SERF_AUTH_SRCS "${{CMAKE_CURRENT_SOURCE_DIR}}/auth/*.c")
-
-add_library(serf-1 SHARED
-    ${{SERF_ROOT_SRCS}}
-    ${{SERF_BUCKET_SRCS}}
-    ${{SERF_AUTH_SRCS}}
-)
-set_target_properties(serf-1 PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
-
-# Include directories: own headers + dependency headers
-target_include_directories(serf-1 PRIVATE
-    ${{CMAKE_CURRENT_SOURCE_DIR}}
-    "{install_dir}/include"
-    "{install_dir}/include/apr-1"
-)
-
-# Compile definitions
-target_compile_definitions(serf-1 PRIVATE SERF_SHARED OPENSSL_NO_STDIO)
-
-# Link directories (all dependency libs are in the same install dir)
-target_link_directories(serf-1 PRIVATE "{install_dir}/lib")
-
-# Platform-specific settings
-if(WIN32)
-    target_compile_options(serf-1 PRIVATE /MD)
-    target_link_libraries(serf-1 PRIVATE
-        libssl libcrypto libz libapr-1 libaprutil-1
-        ws2_32 crypt32 rpcrt4 advapi32 user32 gdi32
-    )
-else()
-    set_target_properties(serf-1 PROPERTIES
-        POSITION_INDEPENDENT_CODE ON
-    )
-    target_link_libraries(serf-1 PRIVATE ssl crypto z apr-1 aprutil-1)
-    if(APPLE)
-        set_target_properties(serf-1 PROPERTIES
-            INSTALL_NAME_DIR "@rpath"
-        )
-        target_link_options(serf-1 PRIVATE
-            "SHELL:-Wl,-rpath,{install_dir}/lib"
-        )
-    elseif(UNIX)
-        target_link_libraries(serf-1 PRIVATE pthread)
-        target_link_options(serf-1 PRIVATE
-            "SHELL:-Wl,-rpath,{install_dir}/lib"
-        )
-    endif()
-endif()
-
-# Install library
-install(TARGETS serf-1 EXPORT SerfTargets
-    LIBRARY DESTINATION lib
-    ARCHIVE DESTINATION lib
-    RUNTIME DESTINATION bin
-)
-
-# Install headers
-install(FILES
-    serf.h
-    serf_bucket_types.h
-    serf_bucket_util.h
-    DESTINATION include/serf-1
-)
-
-# Generate and install pkg-config file
-file(WRITE "${{CMAKE_CURRENT_BINARY_DIR}}/serf-1.pc"
-"prefix={install_dir}
-exec_prefix=\\${{prefix}}
-libdir=\\${{exec_prefix}}/lib
-includedir=\\${{prefix}}/include/serf-1
-
-Name: serf
-Description: Serf - a high performance HTTP client library
-Version: 1.3.10
-Libs: -L\\${{libdir}} -lserf-1 -L\\${{libdir}} -lssl -lcrypto
-Cflags: -I\\${{includedir}}
-")
-
-install(FILES "${{CMAKE_CURRENT_BINARY_DIR}}/serf-1.pc"
-    DESTINATION lib/pkgconfig
-)
-
-# Generate CMake config files
-include(CMakePackageConfigHelpers)
-write_basic_package_version_file(
-    "${{CMAKE_CURRENT_BINARY_DIR}}/SerfConfigVersion.cmake"
-    VERSION 1.3.10
-    COMPATIBILITY AnyNewerVersion
-)
-install(EXPORT SerfTargets
-    FILE SerfConfig.cmake
-    NAMESPACE Serf::
-    DESTINATION lib/cmake/Serf
-)
-install(FILES "${{CMAKE_CURRENT_BINARY_DIR}}/SerfConfigVersion.cmake"
-    DESTINATION lib/cmake/Serf
-)
-"""
-        Path(self.source).joinpath("CMakeLists.txt").write_text(content)
 
 
 # ============================================================
