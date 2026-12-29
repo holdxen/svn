@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
 import subprocess
+import sys
 import platform
 import os
 import shutil
@@ -876,10 +877,12 @@ class Subversion(Project):
         # 生成 CMake 构建文件
         Platform.run(["python3", "gen-make.py", "-t", "cmake"], cwd=self.source)
 
-        # 构建目录
+        # 构建目录（--incremental 时保留已有 CMake 缓存，避免全量重建）
         build_dir = Path(self.source).joinpath("cmake-build").absolute()
-        Platform.delete_path(build_dir)
-        build_dir.mkdir(parents=True)
+        incremental = "--incremental" in sys.argv or os.environ.get("SVN_INCREMENTAL") == "1"
+        if not incremental:
+            Platform.delete_path(build_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
 
         installdir = str(Path(target).absolute())
 
@@ -1152,6 +1155,17 @@ def main():
 
     args = sys.argv[1:]
     is_clean = "clean" in args
+    incremental = "--incremental" in args or os.environ.get("SVN_INCREMENTAL") == "1"
+    only = None
+    if "--only" in args:
+        idx = args.index("--only")
+        if idx + 1 < len(args):
+            only = args[idx + 1]
+    start_from = None
+    if "--from" in args:
+        idx = args.index("--from")
+        if idx + 1 < len(args):
+            start_from = args[idx + 1]
     if "--vs" in args:
         idx = args.index("--vs")
         if idx + 1 >= len(args):
@@ -1186,9 +1200,18 @@ def main():
         print("Clean complete!")
         return
 
-    Platform.delete_path(Path(output))
+    if not incremental:
+        Platform.delete_path(Path(output))
 
+    building = False
     for project in projects:
+        if only and project.name != only:
+            continue
+        if start_from:
+            if not building:
+                if project.name.lower() != start_from.lower():
+                    continue
+                building = True
         print(f"\n{'=' * 60}")
         print(f"Building {project.name}")
         print(f"{'=' * 60}")
