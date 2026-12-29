@@ -123,6 +123,14 @@ jobs:
           echo "ARCHIVE_NAME=$name" >> "$GITHUB_ENV"
           ls -la "$name"
 
+      # ---- 上传到 Release ----
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          files: ${{ env.ARCHIVE_NAME }}
+
       # ---- 打包上传 ----
 
       - name: Upload build artifact
