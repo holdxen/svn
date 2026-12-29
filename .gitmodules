@@ -6,7 +6,7 @@
 	url = https://github.com/apache/apr.git
 [submodule "subversion"]
 	path = subversion
-	url = https://github.com/apache/subversion.git
+	url = https://github.com/holdxen/subversion.git
 [submodule "apr-util"]
 	path = apr-util
 	url = https://github.com/apache/apr-util.git

@@ -862,17 +862,7 @@ class Subversion(Project):
         return "subversion"
 
     def compile(self, target: str):
-        # 恢复源文件（撤销之前的补丁）
-        Platform.run(["git", "restore", "."], cwd=self.source)
-
-        # 应用补丁（必须在 gen-make.py 之前，否则生成的 targets.cmake 不包含补丁内容）
-        patches_dir = Path("./patches/subversion")
-        if patches_dir.exists():
-            patches = sorted(patches_dir.glob("*.patch"))
-            for patch in patches:
-                Platform.run([
-                    "git", "apply", "--ignore-space-change", str(patch.absolute()),
-                ], cwd=self.source)
+        # 补丁已内置到 fork 仓库的 build-patches 分支，无需在此应用
 
         # 生成 CMake 构建文件
         Platform.run(["python3", "gen-make.py", "-t", "cmake"], cwd=self.source)
