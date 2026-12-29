@@ -169,11 +169,21 @@ class Platform:
 
     @staticmethod
     def run(cmd, cwd=None, env=None, check=True):
-        """执行命令，打印命令内容"""
+        """执行命令，打印命令内容；失败时保留并打印完整输出"""
         print(f"  > {' '.join(str(c) for c in cmd)}")
         if cwd:
             print(f"    cwd: {cwd}")
-        subprocess.run(cmd, cwd=cwd, env=env, check=check)
+        result = subprocess.run(cmd, cwd=cwd, env=env, check=False,
+                               capture_output=True, text=True)
+        if result.stdout:
+            print(result.stdout)
+        if result.stderr:
+            print(result.stderr, file=sys.stderr)
+        if check and result.returncode != 0:
+            print(f"  !! 命令失败 (exit {result.returncode}): {' '.join(str(c) for c in cmd)}",
+                  file=sys.stderr)
+            raise subprocess.CalledProcessError(
+                result.returncode, cmd, output=result.stdout, stderr=result.stderr)
 
 
 # ============================================================
